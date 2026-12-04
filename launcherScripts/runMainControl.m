@@ -9,7 +9,8 @@ function runMainControl(cameraInput)
 
     settings.stepperSpeed = 100;
     settings.stepperStepsPerRevolution = 2048; % Calibrate for the launcher's gearing.
-    settings.aimStep = 0.030;
+    settings.autoAimServoSpeed = 45;
+    settings.aimStep = 0.015;
     settings.aimPause = 0.02;
     settings.movementLimits = [0.1, 0.6];
     settings.fireHome = 1;
@@ -23,9 +24,10 @@ function runMainControl(cameraInput)
 
     previousPauseState = pause('on');
     restorePause = onCleanup(@() pause(previousPauseState));
+    ensureVarSpeedServoLibrary();
     fprintf('[Setup] Connecting to Uno R4 WiFi on %s and refreshing the Arduino server.\n', port);
     a = arduino(port, 'UnoR4Wifi', ...
-        'Libraries', {'Servo', 'AccelStepperAddon/AccelStepperAddon', 'ShiftRegister', ...
+        'Libraries', {'VariableServo/VariableServo', 'AccelStepperAddon/AccelStepperAddon', 'ShiftRegister', ...
                       'FireButton/FireButton'}, ...
         'ForceBuildOn', true);
 
@@ -40,12 +42,10 @@ function runMainControl(cameraInput)
     stepper.setMaxSpeed(settings.stepperSpeed);
     stepper.setSpeed(0);
 
-    aimServo = servo(a, 'D13', 'MinPulseDuration', 700e-6, 'MaxPulseDuration', 2300e-6);
-    firingServo = servo(a, 'D12', 'MinPulseDuration', 700e-6, 'MaxPulseDuration', 2300e-6);
-    resetFiringServo = onCleanup(@() writePosition(firingServo, settings.fireHome));
     disp('[Setup] Centering the aiming servo and returning the firing servo home.');
-    writePosition(aimServo, mean(settings.movementLimits));
-    writePosition(firingServo, settings.fireHome);
+    aimServo = addon(a, 'VariableServo/VariableServo', 'D12', mean(settings.movementLimits));
+    firingServo = addon(a, 'VariableServo/VariableServo', 'D13', settings.fireHome);
+    releaseServos = onCleanup(@() cleanupServos(aimServo, firingServo, settings));
 
     register = shiftRegister(a, '74HC595', registerPins{:});
     write(register, uint8(0), 'uint8');
@@ -64,7 +64,8 @@ function runMainControl(cameraInput)
         fprintf('[Setup] %s button on %s, mode %s.\n', buttonNames{index}, pin, buttonInputMode);
         configurePin(a, pin, buttonInputMode);
     end
-    fireButton = addon(a, 'FireButton/FireButton', settings.buttonPins{3}, settings.firePressedValue);
+    fireButton = addon(a, 'FireButton/FireButton', settings.buttonPins{3}, ...
+        settings.firePressedValue, settings.buttonPins([1, 2, 4, 5]));
     stopFireCapture = onCleanup(@() fireButton.enableCapture(false));
     [~, fireLevel] = fireButton.takePresses(); % Also checks the firmware protocol.
     fprintf('[Setup] Fire D7 reads %d. Active-HIGH: released = 0, pressed = 1.\n', fireLevel);
@@ -89,7 +90,7 @@ function runMainControl(cameraInput)
         
         
         if currentPlayer == 1
-            manualControl(aimServo, firingServo, stepper, a, fireButton, settings);
+            manualControl(aimServo, firingServo, stepper, fireButton, settings);
         
         else
             waitForFireButtonPress(fireButton, settings.loopPause, '[CPU: aim]');
@@ -102,7 +103,7 @@ function runMainControl(cameraInput)
                 continue;
             end
             
-            moveServo(distance / 0.0254, aimServo, settings.movementLimits);
+            moveServo(distance / 0.0254, aimServo, settings.movementLimits, settings.autoAimServoSpeed);
             moveStepper(angle, stepper, settings.stepperStepsPerRevolution);
             
             disp('[CPU] Aiming complete.');
@@ -113,7 +114,7 @@ function runMainControl(cameraInput)
 
 
 
-        disp('[Game] Shot complete. Fire is inactive during goal verification.');
+        fprintf('[Game] Shot complete. Fire pauses for %.1f s plus camera verification.\n', goalDetectionTime);
         if detectGoal(cameraInput, goalDetectionTime)
             scores = scorePoint(scores, currentPlayer);
         end
@@ -133,5 +134,23 @@ function runMainControl(cameraInput)
         
         
         updateLEDs(register, scores, currentPlayer);
+    end
+end
+
+function cleanupServos(aimServo, firingServo, settings)
+    try
+        writePosition(firingServo, settings.fireHome);
+        pause(settings.fireReturnTime);
+    catch
+        % Continue releasing resources if the board is disconnected.
+    end
+    try
+        detach(firingServo);
+    catch
+    end
+    try
+        stop(aimServo);
+        detach(aimServo);
+    catch
     end
 end

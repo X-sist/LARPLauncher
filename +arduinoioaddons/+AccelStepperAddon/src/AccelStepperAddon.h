@@ -35,6 +35,7 @@
 #define STARTRUN_STEPPER 0x16
 #define STARTRUNSPEED_STEPPER 0x17
 #define STOPRUN_STEPPER 0x18
+#define STARTRUNTOPOSITION_STEPPER 0x19
 
 // Debug Strings
 const char MSG_CREATE_STEPPER[] PROGMEM = "STEPPER[%d] = new AccelStepper(%d, %d, %d, %d, %d, %d);\n";
@@ -105,6 +106,7 @@ public:
 public:
 	// Steppers in 'runSpeed()' mode
 	bool runSpeedEnabled[MAX_NUMBER_STEPPERS] = {};
+	bool runToPositionEnabled[MAX_NUMBER_STEPPERS] = {};
 
 public:
 	// Constructor
@@ -130,6 +132,10 @@ public:
 			{
 				steppers[i]->runSpeed(); // Call runSpeed() method from Stepper Library
 			}
+			else if (steppers[i] && runToPositionEnabled[i])
+			{
+				steppers[i]->runSpeedToPosition();
+			}
 		}
 	}
 
@@ -150,6 +156,9 @@ public:
 			byte pins[4] = { dataIn[2], dataIn[3], dataIn[4], dataIn[5] };
 			// Get enable from dataIn
 			bool enable = dataIn[6];
+			runEnabled[stepperID] = false;
+			runSpeedEnabled[stepperID] = false;
+			runToPositionEnabled[stepperID] = false;
 			// Create new stepper at pins
 			steppers[stepperID] = new AccelStepper(interface, pins[0], pins[1], pins[2], pins[3], enable);
 			// Print debug string and pins
@@ -163,7 +172,10 @@ public:
 		{
 			// Get stepper ID from dataIn
 			byte stepperID = dataIn[0];
-			// Make NULL
+			runEnabled[stepperID] = false;
+			runSpeedEnabled[stepperID] = false;
+			runToPositionEnabled[stepperID] = false;
+			delete steppers[stepperID];
 			steppers[stepperID] = NULL;
 			// Print debug string
 			debugPrint(MSG_DELETE_STEPPER, stepperID);
@@ -488,6 +500,7 @@ public:
 			// Enable stepper for mode 'run()'
 			runEnabled[stepperID] = true;
 			runSpeedEnabled[stepperID] = false;
+			runToPositionEnabled[stepperID] = false;
 			// Print debug string
 			debugPrint(MSG_STARTRUN_STEPPER, stepperID);
 			// Send response
@@ -502,9 +515,25 @@ public:
 			// Enable stepper for mode 'runSpeed()'
 			runEnabled[stepperID] = false;
 			runSpeedEnabled[stepperID] = true;
+			runToPositionEnabled[stepperID] = false;
 			// Print debug string
 			debugPrint(MSG_STARTRUNSPEED_STEPPER, stepperID);
 			// Send response
+			sendResponseMsg(cmdID, 0, 0);
+			break;
+		}
+
+		case STARTRUNTOPOSITION_STEPPER:
+		{
+			if (payloadSize != 1 || dataIn[0] >= MAX_NUMBER_STEPPERS || !steppers[dataIn[0]]) {
+				sendResponseMsg(cmdID, 0, 0);
+				break;
+			}
+			byte stepperID = dataIn[0];
+			steppers[stepperID]->setSpeed(steppers[stepperID]->maxSpeed());
+			runEnabled[stepperID] = false;
+			runSpeedEnabled[stepperID] = false;
+			runToPositionEnabled[stepperID] = true;
 			sendResponseMsg(cmdID, 0, 0);
 			break;
 		}
@@ -516,6 +545,7 @@ public:
 			// Stop the stepper
 			runEnabled[stepperID] = false;
 			runSpeedEnabled[stepperID] = false;
+			runToPositionEnabled[stepperID] = false;
 			// Print debug string
 			debugPrint(MSG_STOPRUN_STEPPER, stepperID);
 			// Send response

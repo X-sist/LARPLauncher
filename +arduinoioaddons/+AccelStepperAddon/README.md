@@ -155,10 +155,18 @@ clear a s1 s2
 ```
 
 ## Notes
+`startrunToPosition()` now runs the library's `runSpeedToPosition()` in the
+Arduino loop at the configured maximum speed. It determines direction and
+stops at the last `moveTo()` target, without acceleration. `stoprun()` stops
+all three modes; starting another mode replaces the previous mode.
+
+The launcher calculates an absolute target from the fixed-camera angle,
+allows a fixed five-second movement window, and checks completion once.
+Its startup zero must still be physically aligned before running the game.
+
 The following AccelStepper library functions are *not* implemented in this interface yet:
 
 - `runToPosition`
-- `runSpeedToPosition`
 - `runToNewPosition`
 
 Note that for the 28BYJ-48 stepper the middle two pins must be swapped physically (initialized with `{'D2','D3','D4','D5'}`) or in software (initialized with `{'D2','D4','D3','D5'}`).

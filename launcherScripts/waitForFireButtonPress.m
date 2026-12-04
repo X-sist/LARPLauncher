@@ -1,5 +1,5 @@
 function waitForFireButtonPress(fireButton, loopPause, phase)
-    % Every wait owns a fresh, one-shot capture; no presses cross phases.
+    % Every wait owns one fresh press-and-release; no clicks cross phases.
     if nargin < 3
         phase = '[Fire]';
     end
@@ -10,11 +10,11 @@ function waitForFireButtonPress(fireButton, loopPause, phase)
     while true
         [count, ~, ready] = fireButton.takePresses();
         if count > 0
-            fprintf('%s Fresh Fire press accepted.\n', phase);
+            fprintf('%s Fire click accepted.\n', phase);
             return;
         end
         if ready && ~reportedReady
-            fprintf('%s READY: press Fire once.\n', phase);
+            fprintf('%s READY: tap and release Fire once.\n', phase);
             reportedReady = true;
         end
         pause(loopPause);

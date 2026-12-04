@@ -32,6 +32,7 @@ classdef AccelStepperAddon < matlabshared.addon.LibraryBase & matlab.mixin.Custo
         STARTRUN_STEPPER            = hex2dec('16')
         STARTRUNSPEED_STEPPER       = hex2dec('17')
         STOPRUN_STEPPER             = hex2dec('18')
+        STARTRUNTOPOSITION_STEPPER  = hex2dec('19')
 
         MAX_NUMBER_STEPPERS = 4 % Value needs to match the one in AccelStepperAddon.h
     end
@@ -726,6 +727,12 @@ classdef AccelStepperAddon < matlabshared.addon.LibraryBase & matlab.mixin.Custo
             catch e
                 throwAsCaller(e);
             end
+        end
+
+        function startrunToPosition(obj)
+            % Move to the last moveTo target at maxSpeed, without acceleration.
+            % The Arduino library determines direction and stops at the target.
+            sendCommand(obj, obj.LibraryName, obj.STARTRUNTOPOSITION_STEPPER, obj.StepperID);
         end
 
         function stoprun(obj)
